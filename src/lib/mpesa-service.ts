@@ -28,6 +28,7 @@ export interface MpesaService {
   createSTKPush(request: StkPushRequest): Promise<StkPushResponse>;
   verifyTransaction(checkoutRequestId: string): Promise<boolean>;
   processCallback(callbackData: CallbackData): Promise<void>;
+  registerUrl(): Promise<{ success: boolean; error?: string }>;
 }
 
 class SandboxMpesaService implements MpesaService {
@@ -59,14 +60,16 @@ class SandboxMpesaService implements MpesaService {
         `${process.env.MPESA_SHORTCODE}${process.env.MPESA_PASSKEY}${timestamp}`
       ).toString("base64");
 
+      const tillNumber = process.env.MPESA_TILL_NUMBER || process.env.MPESA_SHORTCODE;
+
       const stkData = {
           BusinessShortCode: process.env.MPESA_SHORTCODE,
           Password: password,
           Timestamp: timestamp,
-          TransactionType: "CustomerPayBillOnline",
+          TransactionType: "CustomerBuyGoodsOnline",
           Amount: Math.floor(amount),
           PartyA: phone,
-          PartyB: process.env.MPESA_SHORTCODE,
+          PartyB: tillNumber,
           PhoneNumber: phone,
           CallBackURL: `${process.env.MPESA_CALLBACK_URL}`,
           AccountReference: invoiceNumber,
@@ -131,6 +134,42 @@ class SandboxMpesaService implements MpesaService {
     }
   }
 
+  async registerUrl(): Promise<{ success: boolean; error?: string }> {
+    try {
+      const auth = Buffer.from(
+        `${process.env.MPESA_CONSUMER_KEY}:${process.env.MPESA_CONSUMER_SECRET}`
+      ).toString("base64");
+
+      const tokenRes = await axios.get(
+        "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials",
+        { headers: { Authorization: `Basic ${auth}` } }
+      );
+
+      const token = tokenRes.data.access_token;
+      const callbackUrl = process.env.MPESA_CALLBACK_URL;
+
+      if (!callbackUrl) {
+        return { success: false, error: "MPESA_CALLBACK_URL is not set" };
+      }
+
+      const res = await axios.post(
+        "https://sandbox.safaricom.co.ke/mpesa/c2b/v2/registerurl",
+        {
+          ShortCode: process.env.MPESA_SHORTCODE,
+          ResponseType: "Completed",
+          ConfirmationURL: callbackUrl,
+          ValidationURL: callbackUrl,
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      return { success: res.data.ResponseCode === "0" };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Unknown error";
+      return { success: false, error: message };
+    }
+  }
+
   async processCallback(callbackData: CallbackData): Promise<void> {
     const { prisma } = await import("./prisma");
 
@@ -170,6 +209,10 @@ class MockMpesaService implements MpesaService {
 
   async verifyTransaction(_checkoutRequestId: string): Promise<boolean> {
     return true;
+  }
+
+  async registerUrl(): Promise<{ success: boolean; error?: string }> {
+    return { success: true };
   }
 
   async processCallback(callbackData: CallbackData): Promise<void> {
