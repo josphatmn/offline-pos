@@ -12,7 +12,7 @@ export function formatCurrency(amount: number): string {
   })}`;
 }
 
-export function formatDate(date: Date): string {
+export function formatDate(date: Date | string): string {
   return new Intl.DateTimeFormat("en-KE", {
     dateStyle: "medium",
     timeStyle: "short",
