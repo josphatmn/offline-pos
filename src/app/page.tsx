@@ -71,7 +71,7 @@ export default function Dashboard() {
   async function handleRegisterUrl() {
     setBusy("Registering callback URL...");
     try {
-      const res = await fetch("/api/mpesa/register-url", { method: "POST" });
+      const res = await fetch("/api/register-url", { method: "POST" });
       const data = await res.json();
       if (data.success) {
         showToast("Callback URLs registered successfully", "success");

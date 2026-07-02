@@ -28,7 +28,7 @@ export interface MpesaService {
   createSTKPush(request: StkPushRequest): Promise<StkPushResponse>;
   verifyTransaction(checkoutRequestId: string): Promise<boolean>;
   processCallback(callbackData: CallbackData): Promise<void>;
-  registerUrl(): Promise<{ success: boolean; error?: string }>;
+  registerUrl(callbackUrl?: string): Promise<{ success: boolean; error?: string }>;
 }
 
 class SandboxMpesaService implements MpesaService {
@@ -134,7 +134,7 @@ class SandboxMpesaService implements MpesaService {
     }
   }
 
-  async registerUrl(): Promise<{ success: boolean; error?: string }> {
+  async registerUrl(callbackUrl?: string): Promise<{ success: boolean; error?: string }> {
     try {
       const auth = Buffer.from(
         `${process.env.MPESA_CONSUMER_KEY}:${process.env.MPESA_CONSUMER_SECRET}`
@@ -146,10 +146,10 @@ class SandboxMpesaService implements MpesaService {
       );
 
       const token = tokenRes.data.access_token;
-      const callbackUrl = process.env.MPESA_CALLBACK_URL;
+      const url = callbackUrl || process.env.MPESA_CALLBACK_URL;
 
-      if (!callbackUrl) {
-        return { success: false, error: "MPESA_CALLBACK_URL is not set" };
+      if (!url) {
+        return { success: false, error: "No callback URL provided and MPESA_CALLBACK_URL is not set" };
       }
 
       const res = await axios.post(
@@ -157,16 +157,22 @@ class SandboxMpesaService implements MpesaService {
         {
           ShortCode: process.env.MPESA_SHORTCODE,
           ResponseType: "Completed",
-          ConfirmationURL: callbackUrl,
-          ValidationURL: callbackUrl,
+          ConfirmationURL: url,
+          ValidationURL: url,
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
+      console.log("Register URL response:", JSON.stringify(res.data));
       return { success: res.data.ResponseCode === "0" };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Unknown error";
-      return { success: false, error: message };
+      let details = message;
+      if (axios.isAxiosError(error) && error.response?.data) {
+        details = JSON.stringify(error.response.data);
+      }
+      console.error("Register URL error:", details);
+      return { success: false, error: details };
     }
   }
 
@@ -211,7 +217,7 @@ class MockMpesaService implements MpesaService {
     return true;
   }
 
-  async registerUrl(): Promise<{ success: boolean; error?: string }> {
+  async registerUrl(_callbackUrl?: string): Promise<{ success: boolean; error?: string }> {
     return { success: true };
   }
 
