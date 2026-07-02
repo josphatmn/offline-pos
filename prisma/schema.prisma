@@ -1,0 +1,22 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Transaction {
+  id                Int      @id @default(autoincrement())
+  invoiceNumber     String   @unique @map("invoice_number")
+  mpesaReceipt      String?  @map("mpesa_receipt")
+  amount            Float
+  phone             String?
+  status            String   @default("PENDING")
+  merchantRequestId String?  @map("merchant_request_id")
+  checkoutRequestId String?  @map("checkout_request_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@map("transactions")
+}
